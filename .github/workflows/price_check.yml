@@ -1,0 +1,64 @@
+name: Price Check
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode (check or test_email)"
+        required: false
+        default: "check"
+        type: choice
+        options:
+          - check
+          - test_email
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Send test email
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'test_email' }}
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ vars.ALERT_EMAIL_TO }}
+        run: python state_runner.py test-email
+
+      - name: Check prices across Spanish stores
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.mode == 'test_email') }}
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ vars.ALERT_EMAIL_TO }}
+        run: python state_runner.py check --results-out /tmp/scrape_results.json
+
+      - name: Merge and save state.json
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.mode == 'test_email') }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
+          python state_runner.py apply-results /tmp/scrape_results.json
+          if ! git diff --quiet data/state.json; then
+            git add data/state.json
+            git commit -m "chore: update tracked prices"
+            git push origin main
+          fi

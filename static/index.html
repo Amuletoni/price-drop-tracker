@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PriceDropTracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #020617;
+      color: #f1f5f9;
+    }
+    .spinner {
+      border: 2px solid rgba(148, 163, 184, 0.25);
+      border-top-color: #38bdf8;
+      border-radius: 9999px;
+      width: 14px;
+      height: 14px;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+  <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <!-- Top Header -->
+    <header class="mb-6 flex flex-col gap-4 border-b border-slate-800 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30">
+            <svg class="h-5 w-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight text-white">PriceDropTracker</h1>
+            <p class="text-xs text-slate-400">Private local monitor for target prices and sudden drops</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="channel-badges"
+          type="button"
+          title="Click to configure notification settings"
+          class="flex items-center gap-1.5 mr-1 rounded-full transition hover:opacity-85"
+        >
+          <span class="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-400">Loading channels...</span>
+        </button>
+        <button
+          id="btn-settings"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+        >
+          <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Settings</span>
+        </button>
+        <button
+          id="btn-test-notification"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-50"
+        >
+          <span>Test Notification</span>
+        </button>
+        <button
+          id="btn-add-product"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-500"
+        >
+          <span class="text-base leading-none">+</span>
+          <span>Add Product</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast Banner -->
+    <div id="toast-container" class="pointer-events-none fixed right-5 top-5 z-50 flex flex-col gap-2"></div>
+
+    <!-- KPI Summary Cards -->
+    <section class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Active Products</p>
+        <p id="kpi-active-products" class="mt-2 text-2xl font-semibold text-white">0</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Tracked Store URLs</p>
+        <p id="kpi-total-urls" class="mt-2 text-2xl font-semibold text-sky-400">0</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Alerts Triggered</p>
+        <p id="kpi-total-alerts" class="mt-2 text-2xl font-semibold text-emerald-400">0</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Attention Needed</p>
+        <p id="kpi-attention-urls" class="mt-2 text-2xl font-semibold text-amber-400">0</p>
+      </div>
+    </section>
+
+    <!-- Products Table -->
+    <section class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 shadow-lg">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-800 text-left text-sm">
+          <thead class="bg-slate-900 text-xs font-medium uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="px-5 py-3.5">Product &amp; Stores</th>
+              <th class="px-4 py-3.5">Best In-Stock</th>
+              <th class="px-4 py-3.5">14d Median</th>
+              <th class="px-4 py-3.5">% Delta</th>
+              <th class="px-4 py-3.5">Stock</th>
+              <th class="px-4 py-3.5">Status</th>
+              <th class="px-4 py-3.5">Last Checked</th>
+              <th class="px-5 py-3.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-tbody" class="divide-y divide-slate-800/80 bg-slate-950/40">
+            <tr>
+              <td colspan="8" class="px-6 py-12 text-center text-slate-400">Loading tracked products...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Product Modal -->
+  <div id="product-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <h2 id="product-modal-title" class="text-lg font-semibold text-white">Add Product</h2>
+        <button id="btn-close-product-modal" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="product-form" class="max-h-[80vh] overflow-y-auto px-6 py-5 space-y-5">
+        <input type="hidden" id="form-product-id" value="" />
+
+        <div>
+          <label for="form-name" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-300">Product Name</label>
+          <input
+            id="form-name"
+            type="text"
+            required
+            placeholder="e.g. Sony WH-1000XM5 Headphones"
+            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div>
+            <label for="form-target-price" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-300">Target Price (€)</label>
+            <input
+              id="form-target-price"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Optional"
+              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label for="form-drop-pct" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-300">Drop Threshold (%)</label>
+            <input
+              id="form-drop-pct"
+              type="number"
+              step="0.1"
+              min="0.1"
+              max="99"
+              required
+              value="15.0"
+              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label for="form-interval" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-300">Interval (min)</label>
+            <input
+              id="form-interval"
+              type="number"
+              step="1"
+              min="1"
+              max="10080"
+              required
+              value="30"
+              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <div class="mb-2 flex items-center justify-between">
+            <label class="text-xs font-medium uppercase tracking-wider text-slate-300">Store URLs</label>
+            <button
+              id="btn-add-url-row"
+              type="button"
+              class="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-slate-700"
+            >
+              + Add URL
+            </button>
+          </div>
+          <div id="url-rows-container" class="space-y-3"></div>
+        </div>
+
+        <div id="form-error" class="hidden rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"></div>
+
+        <div class="flex items-center justify-end gap-3 border-t border-slate-800 pt-4">
+          <button
+            id="btn-cancel-product-modal"
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            id="btn-save-product"
+            type="submit"
+            class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+          >
+            Save Product
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Price History Modal -->
+  <div id="history-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 id="history-modal-title" class="text-lg font-semibold text-white">Price History</h2>
+          <p id="history-modal-subtitle" class="text-xs text-slate-400"></p>
+        </div>
+        <button id="btn-close-history-modal" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto px-6 py-5 space-y-6">
+        <!-- Chart Container -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+          <div class="relative h-72 w-full">
+            <canvas id="history-chart"></canvas>
+            <div id="history-chart-empty" class="absolute inset-0 hidden items-center justify-center text-sm text-slate-400">
+              No price history recorded yet. Run "Check Now" to fetch the first snapshot.
+            </div>
+          </div>
+        </div>
+
+        <!-- Per-URL Status Summary -->
+        <div>
+          <h3 class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Tracked Store Endpoints</h3>
+          <div id="history-urls-strip" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2"></div>
+        </div>
+
+        <!-- Recent Alerts -->
+        <div>
+          <h3 class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Recent Alerts</h3>
+          <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/50">
+            <table class="min-w-full divide-y divide-slate-800 text-left text-xs">
+              <thead class="bg-slate-900/90 uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="px-4 py-2.5">Sent At</th>
+                  <th class="px-4 py-2.5">Store</th>
+                  <th class="px-4 py-2.5">Trigger</th>
+                  <th class="px-4 py-2.5">Alert Price</th>
+                  <th class="px-4 py-2.5">Reference</th>
+                </tr>
+              </thead>
+              <tbody id="history-alerts-tbody" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div>
+          <h2 class="text-lg font-semibold text-white">Notification Settings</h2>
+          <p class="text-xs text-slate-400">Saved locally to .env and applied immediately without restarting</p>
+        </div>
+        <button id="btn-close-settings-modal" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="max-h-[80vh] overflow-y-auto px-6 py-5 space-y-5">
+        <!-- Telegram Section -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-sky-400">Telegram Bot</h3>
+            <span id="settings-tg-status" class="text-[11px] text-slate-400">Optional</span>
+          </div>
+          <div>
+            <label for="set-tg-token" class="mb-1 block text-xs font-medium text-slate-300">Bot Token</label>
+            <input
+              id="set-tg-token"
+              type="password"
+              autocomplete="off"
+              placeholder="123456:ABC-DEF..."
+              class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+            <label id="wrap-clear-tg-token" class="mt-1.5 hidden items-center gap-2 text-xs text-slate-400">
+              <input id="clear-tg-token" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-rose-500" />
+              <span>Clear saved bot token</span>
+            </label>
+          </div>
+          <div>
+            <label for="set-tg-chat-id" class="mb-1 block text-xs font-medium text-slate-300">Chat ID</label>
+            <input
+              id="set-tg-chat-id"
+              type="text"
+              placeholder="e.g. 987654321"
+              class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- SMTP Email Section -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Email (SMTP)</h3>
+            <span id="settings-email-status" class="text-[11px] text-slate-400">Optional</span>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="sm:col-span-2">
+              <label for="set-smtp-host" class="mb-1 block text-xs font-medium text-slate-300">SMTP Host</label>
+              <input
+                id="set-smtp-host"
+                type="text"
+                placeholder="smtp.gmail.com"
+                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="set-smtp-port" class="mb-1 block text-xs font-medium text-slate-300">Port</label>
+              <input
+                id="set-smtp-port"
+                type="text"
+                value="587"
+                placeholder="587"
+                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label for="set-smtp-user" class="mb-1 block text-xs font-medium text-slate-300">SMTP User</label>
+              <input
+                id="set-smtp-user"
+                type="text"
+                placeholder="you@example.com"
+                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="set-smtp-password" class="mb-1 block text-xs font-medium text-slate-300">SMTP Password</label>
+              <input
+                id="set-smtp-password"
+                type="password"
+                autocomplete="off"
+                placeholder="App password"
+                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+              <label id="wrap-clear-smtp-password" class="mt-1.5 hidden items-center gap-2 text-xs text-slate-400">
+                <input id="clear-smtp-password" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-rose-500" />
+                <span>Clear saved password</span>
+              </label>
+            </div>
+          </div>
+          <div>
+            <label for="set-alert-email-to" class="mb-1 block text-xs font-medium text-slate-300">Send Alerts To</label>
+            <input
+              id="set-alert-email-to"
+              type="email"
+              placeholder="alerts@example.com"
+              class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div id="settings-error" class="hidden rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"></div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-800 pt-4">
+          <button
+            id="btn-cancel-settings-modal"
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            id="btn-save-settings"
+            type="submit"
+            class="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-600 disabled:opacity-50"
+          >
+            Save Settings
+          </button>
+          <button
+            id="btn-save-test-settings"
+            type="button"
+            class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+          >
+            Save &amp; Send Test
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
